@@ -23,8 +23,6 @@ COPY --chown=user requirements.txt .
 RUN pip install --user -r requirements.txt \
     --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
 
-RUN python -c "from huggingface_hub import hf_hub_download; hf_hub_download('TheBloke/Llama-2-7B-Chat-GGUF', 'llama-2-7b-chat.Q4_K_M.gguf', local_dir='/home/user/models')"
-
 COPY --chown=user . .
 
 EXPOSE 7860
