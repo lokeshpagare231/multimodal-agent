@@ -4,6 +4,7 @@ from collections.abc import Iterator
 
 from app.config import Settings
 from app.llm.base import Message
+from app.llm.utils import loads_lenient
 
 
 class LocalLLM:
@@ -60,7 +61,7 @@ class LocalLLM:
                 response_format={"type": "json_object"},
             )
         raw = result["choices"][0]["message"]["content"]
-        return _loads_lenient(raw)
+        return loads_lenient(raw)
 
     def stream(
         self,
@@ -88,24 +89,3 @@ class LocalLLM:
             except Exception:
                 pass
         return max(1, len(text) // 4)
-
-
-def _loads_lenient(raw: str) -> dict:
-    import json
-
-    raw = raw.strip()
-    if raw.startswith("```"):
-        raw = raw.strip("`")
-        if raw.lower().startswith("json"):
-            raw = raw[4:]
-    try:
-        return json.loads(raw)
-    except Exception:
-        start = raw.find("{")
-        end = raw.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            try:
-                return json.loads(raw[start : end + 1])
-            except Exception:
-                pass
-    return {}

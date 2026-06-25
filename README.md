@@ -98,6 +98,26 @@ Open http://localhost:8000. The first request loads the GGUF (a few seconds) and
 - `WHISPER_MODEL` — `base` / `small` / `medium`; `WHISPER_DEVICE=auto` uses CUDA when available.
 - `TESSERACT_CMD` — only needed if Tesseract is not on the default Windows path.
 
+## LLM provider and Gemini fallback
+
+The app runs the **local GGUF first** and falls back to the **Gemini API only if the local model can't run** (for example on a host where the `llama-cpp-python` binary can't load). Behaviour is driven by `LLM_PROVIDER`:
+
+- `LLM_PROVIDER=local` (default) — local model is primary. If `GEMINI_API_KEY` is set, Gemini is used automatically whenever the local model fails to load or generate; otherwise it stays fully local with no API calls.
+- `LLM_PROVIDER=gemini` — use Gemini directly and skip the local model entirely (recommended on small cloud hosts where the 7B can't run).
+
+### Securing the API key
+
+The key is read **only** from the `GEMINI_API_KEY` environment variable — never hardcoded, never logged (it is sent in a request header, not the URL), and never committed.
+
+- **Local:** put it in your `.env` file. `.env` is git-ignored, so it never reaches the repo:
+  ```
+  GEMINI_API_KEY=your_key_here
+  ```
+- **Hugging Face Spaces:** Space → **Settings → Variables and secrets → New secret**, name `GEMINI_API_KEY`, paste the key. Secrets are encrypted, injected as env vars at runtime, and never shown in the repo or build logs. Optionally add a **Variable** `LLM_PROVIDER=gemini` to skip the local model.
+- **Render / other hosts:** add `GEMINI_API_KEY` as a secret environment variable in the dashboard.
+
+Get a free key at https://aistudio.google.com/apikey. Check `GET /api/diag` to confirm: `gemini_configured` shows whether a key is present (boolean only — the key itself is never returned), and `active_backend` shows whether `primary` (local) or `secondary` (Gemini) answered.
+
 ## Using the chat UI
 
 Open the app in a browser (http://localhost:8000 locally, or the Space URL once deployed). The screen has a chat column on the left and a panel with **Plan trace** / **Extracted text** tabs on the right.

@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     llama_threads: int = os.cpu_count() or 4
     llama_temperature: float = 0.3
 
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-2.0-flash"
+    gemini_timeout: float = 60.0
+
     whisper_model: str = "medium"
     whisper_device: str = "auto"
     whisper_compute_type: str = "default"

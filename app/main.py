@@ -53,13 +53,17 @@ def diag():
         "model_path_exists": os.path.exists(settings.model_path),
         "model_hf_repo": settings.model_hf_repo,
         "whisper_model": settings.whisper_model,
+        "gemini_configured": bool(settings.gemini_api_key),
+        "gemini_model": settings.gemini_model,
     }
     try:
-        sample = get_llm().complete(
+        llm = get_llm()
+        sample = llm.complete(
             [{"role": "user", "content": "Reply with the single word: ok"}], max_tokens=8
         )
         info["llm_ok"] = True
         info["llm_sample"] = sample[:120]
+        info["active_backend"] = getattr(llm, "active", "primary")
     except Exception as exc:
         logger.exception("llm diagnostic failed")
         info["llm_ok"] = False
