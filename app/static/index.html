@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Multimodal Agentic Assistant</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: { extend: { colors: { ink: '#0b1020', panel: '#11182e', edge: '#1f2a44', accent: '#6366f1' } } }
+};
+</script>
+<style>
+  html, body { height: 100%; }
+  body { background: radial-gradient(1200px 600px at 70% -10%, #1b2547 0%, #0b1020 55%); }
+  .scroll::-webkit-scrollbar { width: 8px; }
+  .scroll::-webkit-scrollbar-thumb { background: #28344f; border-radius: 8px; }
+  .fade-in { animation: fade .25s ease both; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .blink::after { content: '▋'; animation: blink 1s steps(2) infinite; color: #818cf8; }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body class="text-slate-200">
+<div class="max-w-7xl mx-auto px-4 py-5 h-screen flex flex-col">
+  <header class="flex items-center justify-between mb-4">
+    <div>
+      <h1 class="text-xl font-semibold text-white flex items-center gap-2">
+        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-accent/20 text-accent">◆</span>
+        Multimodal Agentic Assistant
+      </h1>
+      <p class="text-xs text-slate-400 mt-1">Text · Image · PDF · Audio — extracted, planned, and answered by a local agent.</p>
+    </div>
+    <div class="flex items-center gap-4">
+      <button id="helpBtn" class="text-xs text-slate-300 hover:text-white inline-flex items-center gap-1.5 rounded-lg border border-edge px-2.5 py-1.5">
+        <span>❔</span> How to use
+      </button>
+      <label class="flex items-center gap-2 text-xs text-slate-400 select-none cursor-pointer">
+        <input id="streamToggle" type="checkbox" checked class="accent-indigo-500" />
+        Stream output
+      </label>
+    </div>
+  </header>
+
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 flex-1 min-h-0">
+    <section class="lg:col-span-3 flex flex-col bg-panel/70 border border-edge rounded-2xl min-h-0">
+      <div id="chat" class="scroll flex-1 overflow-y-auto p-4 space-y-4">
+        <div id="empty" class="h-full flex flex-col items-center justify-center text-center text-slate-500 gap-3">
+          <div class="text-4xl">🧩</div>
+          <p class="max-w-sm text-sm">Attach an image, PDF, or audio file and ask a question. Try a PDF with a YouTube link and "summarize the linked video", or two files and "do they discuss the same topic?"</p>
+        </div>
+      </div>
+
+      <div class="border-t border-edge p-3">
+        <div id="chips" class="flex flex-wrap gap-2 mb-2"></div>
+        <div id="drop" class="rounded-xl border border-dashed border-edge/80 bg-ink/40">
+          <div class="flex items-end gap-2 p-2">
+            <textarea id="query" rows="1" placeholder="Ask something, or drop files here…"
+              class="flex-1 resize-none bg-transparent outline-none text-sm placeholder-slate-500 px-2 py-2 max-h-40"></textarea>
+            <button id="attachBtn" title="Attach files"
+              class="shrink-0 h-9 w-9 grid place-items-center rounded-lg bg-edge/60 hover:bg-edge text-slate-300">📎</button>
+            <button id="estimateBtn" title="Estimate cost"
+              class="shrink-0 h-9 px-3 rounded-lg bg-edge/60 hover:bg-edge text-xs text-slate-300">Estimate</button>
+            <button id="sendBtn"
+              class="shrink-0 h-9 px-4 rounded-lg bg-accent hover:bg-indigo-500 text-white text-sm font-medium disabled:opacity-50">Send</button>
+          </div>
+        </div>
+        <input id="fileInput" type="file" multiple class="hidden"
+          accept="image/*,application/pdf,audio/*,.txt,.md,.csv" />
+        <div id="costBar" class="hidden mt-2 text-xs text-slate-400"></div>
+      </div>
+    </section>
+
+    <aside class="lg:col-span-2 flex flex-col bg-panel/70 border border-edge rounded-2xl min-h-0">
+      <div class="flex border-b border-edge text-sm">
+        <button data-tab="trace" class="tab flex-1 py-2.5 font-medium text-white border-b-2 border-accent">Plan trace</button>
+        <button data-tab="extracted" class="tab flex-1 py-2.5 text-slate-400 border-b-2 border-transparent">Extracted text</button>
+      </div>
+      <div id="tab-trace" class="scroll flex-1 overflow-y-auto p-3 space-y-2">
+        <p class="text-xs text-slate-500 p-2">The agent's reasoning and tool-chain steps appear here.</p>
+      </div>
+      <div id="tab-extracted" class="scroll flex-1 overflow-y-auto p-3 space-y-2 hidden">
+        <p class="text-xs text-slate-500 p-2">Text extracted from each input appears here.</p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div id="helpModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4">
+  <div id="helpBackdrop" class="absolute inset-0 bg-black/60"></div>
+  <div class="relative bg-panel border border-edge rounded-2xl max-w-lg w-full max-h-[85vh] overflow-y-auto scroll shadow-2xl">
+    <div class="flex items-center justify-between px-5 py-3 border-b border-edge sticky top-0 bg-panel">
+      <h2 class="text-white font-semibold flex items-center gap-2"><span>❔</span> How to use</h2>
+      <button id="helpClose" class="h-8 w-8 grid place-items-center rounded-lg hover:bg-edge text-slate-400 hover:text-white">×</button>
+    </div>
+    <div class="px-5 py-4 text-sm text-slate-300 space-y-3 leading-relaxed">
+      <p class="text-slate-400">Send text, images, PDFs, and audio together. The agent extracts everything, plans the right tools, and answers in plain text.</p>
+      <ol class="space-y-2 list-none">
+        <li><span class="text-accent font-semibold">1. Attach inputs.</span> Click 📎 or drag files onto the input box. Add several at once — any mix of images (JPG/PNG), PDFs, and audio (MP3/WAV/M4A). Each file shows a chip with × to remove.</li>
+        <li><span class="text-accent font-semibold">2. Type your goal.</span> Press Enter to send (Shift+Enter for a new line). Files-only, text-only, or both are all fine.</li>
+        <li><span class="text-accent font-semibold">3. Read the answer.</span> The reply appears in the chat; with “Stream output” on it streams word by word.</li>
+        <li><span class="text-accent font-semibold">4. Inspect the work.</span> The <span class="text-white">Plan trace</span> tab shows every step and why each tool ran, with timing. The <span class="text-white">Extracted text</span> tab shows each input’s text with its OCR/STT confidence, pages, or duration.</li>
+        <li><span class="text-accent font-semibold">5. Answer follow-ups.</span> If the goal is ambiguous the agent asks one question and stops — just reply; your files are kept, no re-upload.</li>
+        <li><span class="text-accent font-semibold">6. Estimate first (optional).</span> Click <span class="text-white">Estimate</span> to preview token count and cost before running.</li>
+      </ol>
+      <div class="rounded-lg border border-edge bg-ink/40 p-3">
+        <p class="text-xs text-slate-400 mb-1.5 uppercase tracking-wide">Things to try</p>
+        <ul class="space-y-1 text-[13px] list-disc list-inside text-slate-300">
+          <li>A PDF + “What are the action items?”</li>
+          <li>A code screenshot + “Explain”</li>
+          <li>A PDF with a YouTube link + “Hit the YT URL in this PDF and summarize it”</li>
+          <li>An audio file on its own</li>
+          <li>An audio file + a PDF + “Do they discuss the same topic?”</li>
+        </ul>
+      </div>
+      <p class="text-xs text-slate-500">The first request loads the local model and may take longer; later requests are quicker.</p>
+    </div>
+  </div>
+</div>
+
+<div id="toasts" class="fixed bottom-4 right-4 space-y-2 z-50"></div>
+
+<script>
+const state = { files: [], busy: false };
+const $ = (id) => document.getElementById(id);
+const chat = $('chat'), traceEl = $('tab-trace'), extractedEl = $('tab-extracted');
+
+const ICONS = { ingest:'📥', plan:'🧠', tool_call:'⚙️', tool_result:'✅', clarify:'❓', synthesize:'📝', error:'⚠️' };
+const COLORS = { ingest:'#38bdf8', plan:'#a78bfa', tool_call:'#fbbf24', tool_result:'#34d399', clarify:'#f472b6', synthesize:'#818cf8', error:'#f87171' };
+
+function toast(msg, kind='info') {
+  const el = document.createElement('div');
+  const c = kind === 'error' ? 'bg-red-500/90' : 'bg-slate-700';
+  el.className = `${c} text-white text-sm px-3 py-2 rounded-lg shadow-lg fade-in`;
+  el.textContent = msg;
+  $('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+const helpModal = $('helpModal');
+const toggleHelp = (show) => helpModal.classList.toggle('hidden', !show);
+$('helpBtn').addEventListener('click', () => toggleHelp(true));
+$('helpClose').addEventListener('click', () => toggleHelp(false));
+$('helpBackdrop').addEventListener('click', () => toggleHelp(false));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleHelp(false); });
+
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => { x.classList.remove('text-white','border-accent'); x.classList.add('text-slate-400','border-transparent'); });
+  t.classList.add('text-white','border-accent'); t.classList.remove('text-slate-400','border-transparent');
+  $('tab-trace').classList.toggle('hidden', t.dataset.tab !== 'trace');
+  $('tab-extracted').classList.toggle('hidden', t.dataset.tab !== 'extracted');
+}));
+
+const query = $('query');
+query.addEventListener('input', () => { query.style.height = 'auto'; query.style.height = Math.min(query.scrollHeight, 160) + 'px'; });
+query.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+
+$('attachBtn').addEventListener('click', () => $('fileInput').click());
+$('fileInput').addEventListener('change', (e) => addFiles(e.target.files));
+$('sendBtn').addEventListener('click', send);
+$('estimateBtn').addEventListener('click', estimate);
+
+const drop = $('drop');
+['dragover','dragenter'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('border-accent'); }));
+['dragleave','drop'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('border-accent'); }));
+drop.addEventListener('drop', (e) => addFiles(e.dataTransfer.files));
+
+function addFiles(list) {
+  for (const f of list) state.files.push(f);
+  renderChips();
+}
+function removeFile(i) { state.files.splice(i, 1); renderChips(); }
+function renderChips() {
+  const c = $('chips');
+  c.innerHTML = '';
+  state.files.forEach((f, i) => {
+    const chip = document.createElement('span');
+    chip.className = 'inline-flex items-center gap-1.5 bg-edge/70 text-xs px-2 py-1 rounded-lg';
+    chip.innerHTML = `<span>${fileIcon(f.name)}</span><span class="max-w-[160px] truncate">${f.name}</span>`;
+    const x = document.createElement('button');
+    x.className = 'text-slate-400 hover:text-white'; x.textContent = '×';
+    x.onclick = () => removeFile(i);
+    chip.appendChild(x); c.appendChild(chip);
+  });
+}
+function fileIcon(name) {
+  const n = name.toLowerCase();
+  if (/\.(png|jpe?g|webp|bmp|tiff?)$/.test(n)) return '🖼️';
+  if (/\.pdf$/.test(n)) return '📄';
+  if (/\.(mp3|wav|m4a|ogg|flac)$/.test(n)) return '🎧';
+  return '📃';
+}
+
+function buildForm() {
+  const fd = new FormData();
+  fd.append('query', query.value.trim());
+  state.files.forEach(f => fd.append('files', f));
+  return fd;
+}
+
+function bubble(role, html) {
+  $('empty')?.remove();
+  const wrap = document.createElement('div');
+  wrap.className = 'fade-in flex ' + (role === 'user' ? 'justify-end' : 'justify-start');
+  const b = document.createElement('div');
+  b.className = role === 'user'
+    ? 'max-w-[85%] bg-accent text-white rounded-2xl rounded-br-sm px-4 py-2.5 text-sm whitespace-pre-wrap'
+    : 'max-w-[90%] bg-ink/60 border border-edge rounded-2xl rounded-bl-sm px-4 py-3 text-sm whitespace-pre-wrap leading-relaxed';
+  b.innerHTML = html;
+  wrap.appendChild(b); chat.appendChild(wrap);
+  chat.scrollTop = chat.scrollHeight;
+  return b;
+}
+
+function renderTrace(steps) {
+  if (!steps || !steps.length) return;
+  traceEl.innerHTML = '';
+  steps.forEach(addTraceStep);
+}
+function addTraceStep(s) {
+  if (traceEl.querySelector('p')) traceEl.innerHTML = '';
+  const row = document.createElement('div');
+  row.className = 'fade-in rounded-lg border border-edge bg-ink/40 p-2.5';
+  const color = COLORS[s.type] || '#94a3b8';
+  const dur = s.ended_at && s.started_at ? Math.round((s.ended_at - s.started_at) * 1000) : 0;
+  row.innerHTML = `
+    <div class="flex items-center gap-2">
+      <span>${ICONS[s.type] || '•'}</span>
+      <span class="text-sm font-medium" style="color:${color}">${s.title}</span>
+      ${s.tool ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-edge/70 text-slate-300">${s.tool}</span>` : ''}
+      <span class="ml-auto text-[10px] text-slate-500">${dur ? dur + 'ms' : ''}</span>
+    </div>
+    ${s.detail ? `<pre class="mt-1.5 text-[11px] text-slate-400 whitespace-pre-wrap font-sans">${escapeHtml(s.detail)}</pre>` : ''}`;
+  traceEl.appendChild(row);
+  traceEl.scrollTop = traceEl.scrollHeight;
+}
+
+function renderExtracted(bundle) {
+  extractedEl.innerHTML = '';
+  if (!bundle || !bundle.inputs || !bundle.inputs.length) {
+    extractedEl.innerHTML = '<p class="text-xs text-slate-500 p-2">No files were extracted.</p>';
+    return;
+  }
+  bundle.inputs.forEach(inp => {
+    const det = document.createElement('details');
+    det.className = 'rounded-lg border border-edge bg-ink/40 overflow-hidden';
+    det.open = true;
+    const conf = inp.confidence != null ? Math.round(inp.confidence * 100) + '%' : '—';
+    const meta = [];
+    if (inp.metadata.pages) meta.push(inp.metadata.pages + ' pages');
+    if (inp.metadata.duration_sec) meta.push(inp.metadata.duration_sec + 's');
+    if (inp.metadata.ocr_used) meta.push('OCR');
+    if (inp.metadata.language) meta.push(inp.metadata.language);
+    det.innerHTML = `
+      <summary class="cursor-pointer px-3 py-2 text-xs flex items-center gap-2">
+        <span>${fileIcon(inp.filename || '')}</span>
+        <span class="font-medium text-slate-200">${inp.filename || inp.source_id}</span>
+        <span class="px-1.5 py-0.5 rounded bg-edge/70 text-slate-300">${inp.kind}</span>
+        <span class="ml-auto text-slate-400">conf ${conf}${meta.length ? ' · ' + meta.join(' · ') : ''}</span>
+      </summary>
+      <div class="px-3 pb-3">
+        ${inp.confidence != null ? confBar(inp.confidence) : ''}
+        <pre class="mt-2 text-[11px] text-slate-300 whitespace-pre-wrap font-sans max-h-60 overflow-y-auto scroll">${escapeHtml(inp.text) || '<span class="text-slate-500">(no text)</span>'}</pre>
+      </div>`;
+    extractedEl.appendChild(det);
+  });
+}
+function confBar(c) {
+  const pct = Math.round(c * 100);
+  const col = pct > 80 ? '#34d399' : pct > 55 ? '#fbbf24' : '#f87171';
+  return `<div class="h-1.5 rounded bg-edge mt-1"><div class="h-1.5 rounded" style="width:${pct}%;background:${col}"></div></div>`;
+}
+
+function escapeHtml(s) {
+  return (s || '').replace(/[&<>]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;' }[c]));
+}
+
+function setBusy(b) {
+  state.busy = b;
+  $('sendBtn').disabled = b;
+  $('sendBtn').textContent = b ? '…' : 'Send';
+}
+
+async function estimate() {
+  if (!query.value.trim() && !state.files.length) return toast('Add a query or files first.', 'error');
+  try {
+    const res = await fetch('/api/estimate', { method: 'POST', body: buildForm() });
+    if (!res.ok) throw new Error((await res.json()).detail || 'estimate failed');
+    const d = await res.json();
+    const bar = $('costBar');
+    bar.classList.remove('hidden');
+    bar.innerHTML = `Estimated: <span class="text-slate-200">~${d.estimated_tokens.toLocaleString()} tokens</span> · <span class="text-slate-200">$${d.estimated_cost_usd.toFixed(5)}</span> · plan: ${d.planned_tools.join(' → ') || '—'}`;
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function send() {
+  if (state.busy) return;
+  const q = query.value.trim();
+  if (!q && !state.files.length) return toast('Type a question or attach a file.', 'error');
+  const summary = q || `(${state.files.length} file${state.files.length > 1 ? 's' : ''})`;
+  bubble('user', escapeHtml(summary) + (state.files.length ? `<div class="mt-1 text-[11px] opacity-80">${state.files.map(f => f.name).join(', ')}</div>` : ''));
+  const fd = buildForm();
+  query.value = ''; query.style.height = 'auto';
+  $('streamToggle').checked ? streamRun(fd) : jsonRun(fd);
+}
+
+async function jsonRun(fd) {
+  setBusy(true);
+  const agent = bubble('agent', '<span class="text-slate-400">Thinking…</span>');
+  try {
+    const res = await fetch('/api/run', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'request failed');
+    renderTrace(data.trace);
+    renderExtracted(data.extracted);
+    if (data.status === 'needs_clarification') {
+      agent.innerHTML = `<span class="text-pink-300">❓ ${escapeHtml(data.clarification_question)}</span>`;
+    } else {
+      agent.innerHTML = escapeHtml(data.answer || '(no answer)');
+      finishRun(data);
+    }
+  } catch (e) {
+    agent.innerHTML = `<span class="text-red-300">⚠️ ${escapeHtml(e.message)}</span>`;
+    toast(e.message, 'error');
+  } finally { setBusy(false); }
+}
+
+async function streamRun(fd) {
+  setBusy(true);
+  const agent = bubble('agent', '<span class="text-slate-400 blink"></span>');
+  let answer = '';
+  let finalData = null;
+  try {
+    const res = await fetch('/api/stream', { method: 'POST', body: fd });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'stream failed');
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const parts = buf.split('\n\n');
+      buf = parts.pop();
+      for (const part of parts) {
+        const line = part.split('\n').find(l => l.startsWith('data: '));
+        if (!line) continue;
+        const ev = JSON.parse(line.slice(6));
+        if (ev.type === 'trace') addTraceStep(ev.step);
+        else if (ev.type === 'token') { answer += ev.text; agent.textContent = answer; chat.scrollTop = chat.scrollHeight; }
+        else if (ev.type === 'clarification') agent.innerHTML = `<span class="text-pink-300">❓ ${escapeHtml(ev.question)}</span>`;
+        else if (ev.type === 'final') finalData = ev.response;
+      }
+    }
+    if (finalData) {
+      renderExtracted(finalData.extracted);
+      if (finalData.status !== 'needs_clarification') { agent.textContent = finalData.answer || answer; finishRun(finalData); }
+    }
+  } catch (e) {
+    agent.innerHTML = `<span class="text-red-300">⚠️ ${escapeHtml(e.message)}</span>`;
+    toast(e.message, 'error');
+  } finally { setBusy(false); }
+}
+
+function finishRun(data) {
+  state.files = []; renderChips();
+  if (data.estimated_cost_usd != null) {
+    const bar = $('costBar'); bar.classList.remove('hidden');
+    const secs = data.timings?.total_sec != null ? ` · ${data.timings.total_sec}s` : '';
+    bar.innerHTML = `Run cost: <span class="text-slate-200">$${Number(data.estimated_cost_usd).toFixed(5)}</span>${secs}`;
+  }
+}
+</script>
+</body>
+</html>
