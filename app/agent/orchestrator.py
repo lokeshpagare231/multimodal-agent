@@ -88,6 +88,11 @@ class Orchestrator:
                 "Composed final answer",
                 detail="Returned extracted/fetched content directly.",
             )
+        elif outcome.errors:
+            answer = "I couldn't complete the request because a tool failed:\n" + "\n".join(
+                f"- {e}" for e in outcome.errors
+            )
+            trace.add("synthesize", "Tool failure", detail=answer)
         else:
             answer = "I could not produce a result from the given inputs."
             trace.add("synthesize", "No output", detail=answer)

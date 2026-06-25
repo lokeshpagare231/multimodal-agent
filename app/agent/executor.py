@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass, field
 
 from tenacity import retry, stop_after_attempt, wait_exponential
@@ -6,6 +7,8 @@ from app.agent.tools.registry import ToolContext, ToolRegistry, ToolResult
 from app.agent.trace import TraceCollector
 from app.config import Settings
 from app.schemas import Plan
+
+logger = logging.getLogger("agent.executor")
 
 FINAL_TOOLS = {
     "summarize",
@@ -21,6 +24,7 @@ class ExecutionOutcome:
     final_outputs: list[tuple[str, str]] = field(default_factory=list)
     producer_outputs: list[tuple[str, str]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
     last_text: str = ""
     fetch_failed: bool = False
 
@@ -68,12 +72,10 @@ def execute(
         try:
             result = _run_with_retry(tool.handler, args, ctx)
         except Exception as exc:
-            trace.add(
-                "error",
-                f"{tool.name} failed",
-                detail=f"{type(exc).__name__}: {exc}",
-                tool=tool.name,
-            )
+            message = f"{type(exc).__name__}: {exc}"
+            logger.exception("tool %s failed", tool.name)
+            outcome.errors.append(f"{tool.name}: {message}")
+            trace.add("error", f"{tool.name} failed", detail=message, tool=tool.name)
             continue
 
         executed.append(tool.name)

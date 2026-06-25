@@ -28,14 +28,12 @@ class LocalLLM:
                 chat_format="llama-2",
                 verbose=False,
             )
-            if os.path.exists(self.settings.model_path):
-                self._model = Llama(model_path=self.settings.model_path, **common)
-            else:
-                self._model = Llama.from_pretrained(
-                    repo_id=self.settings.model_hf_repo,
-                    filename=self.settings.model_hf_file,
-                    **common,
-                )
+            path = self.settings.model_path
+            if not os.path.exists(path):
+                from huggingface_hub import hf_hub_download
+
+                path = hf_hub_download(self.settings.model_hf_repo, self.settings.model_hf_file)
+            self._model = Llama(model_path=path, **common)
 
     def complete(
         self,

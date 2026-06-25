@@ -1,5 +1,7 @@
 import asyncio
 import json
+import logging
+import os
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -16,6 +18,9 @@ from app.cost.estimator import estimate_plan_cost
 from app.ingestion.router import UploadedFile, ingest_files
 from app.llm.factory import get_llm
 from app.schemas import EstimateResponse, ExtractionBundle, RunResponse
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+logger = logging.getLogger("api")
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -37,6 +42,29 @@ def get_orchestrator() -> Orchestrator:
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/diag")
+def diag():
+    settings = get_settings()
+    info = {
+        "provider": settings.llm_provider,
+        "model_path": settings.model_path,
+        "model_path_exists": os.path.exists(settings.model_path),
+        "model_hf_repo": settings.model_hf_repo,
+        "whisper_model": settings.whisper_model,
+    }
+    try:
+        sample = get_llm().complete(
+            [{"role": "user", "content": "Reply with the single word: ok"}], max_tokens=8
+        )
+        info["llm_ok"] = True
+        info["llm_sample"] = sample[:120]
+    except Exception as exc:
+        logger.exception("llm diagnostic failed")
+        info["llm_ok"] = False
+        info["llm_error"] = f"{type(exc).__name__}: {exc}"
+    return info
 
 
 @app.get("/")
@@ -174,4 +202,5 @@ def _chunk(text: str, size: int = 18):
 
 @app.exception_handler(Exception)
 async def unhandled(_, exc: Exception):
+    logger.exception("unhandled request error")
     return JSONResponse(status_code=500, content={"detail": "Internal error.", "error": str(exc)})
